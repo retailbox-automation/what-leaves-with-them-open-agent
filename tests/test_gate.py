@@ -166,7 +166,7 @@ def test_a_name_over_200_characters_is_refused_and_not_kept_in_the_receipt(store
 
 
 # ---- check 2: personal data in subject or object --------------------------------------------------
-@pytest.mark.parametrize("value", ["+1-555-0159", "(360) 931-4245", "555 0159", "360.931.4245", "ana@example.com",
+@pytest.mark.parametrize("value", ["+1-555-0159", "(360) 555-0142", "555 0159", "360.555.0142", "ana@example.com",
                                    "984 Marlowe Court", "12 Main Street, Springfield", "P.O. Box 77",
                                    "4111 1111 1111 1111", "4111-1111-1111-1111", "3782 822463 10005"])
 def test_personal_data_in_the_object_is_refused(store, value):
@@ -176,7 +176,7 @@ def test_personal_data_in_the_object_is_refused(store, value):
 
 
 def test_personal_data_in_the_subject_or_attrs_is_refused(store):
-    assert submit_fact(store, cand(subject="call 360 931 4245")).reasons == ["pii"]
+    assert submit_fact(store, cand(subject="call 360 555 0142")).reasons == ["pii"]
     assert submit_fact(store, cand(attrs={"note": "ana@example.com"})).reasons == ["pii"]
 
 
