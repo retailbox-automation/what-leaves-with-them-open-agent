@@ -10,13 +10,14 @@
     GET  /v1/{tenant}/episodes/{id}       one source record (lines that look like personal data withheld)
 
 Env: FALKORDB_* (see store.connect), HM_LLM_* (see agent.py), HM_RATE_LIMIT_PER_MIN (default 120 per client
-IP; HM_TRUST_PROXY=1 reads X-Forwarded-For), HM_WRITE_TOKEN (when set, writes need `Authorization: Bearer`),
+IP; HM_TRUST_PROXY=1 reads X-Forwarded-For), HM_WRITE_TOKEN (required for writes via `Authorization: Bearer <token>`),
 HM_WEB_DIR (static panel, default ./web when it exists).
 Run: uvicorn honest_memory.api:app
 """
 
 from __future__ import annotations
 
+import hmac
 import os
 import re
 import threading
@@ -124,9 +125,13 @@ def create_app(db=None, *, rate_limit: int | None = None, web_dir: str | Path | 
             raise HTTPException(404, f"tenant {tenant!r} has no graph")
         return Store(db_, tenant)
 
-    def require_write(request: Request) -> None:
+    def may_write(request: Request) -> bool:
         token = os.environ.get("HM_WRITE_TOKEN")
-        if token and request.headers.get("authorization") != f"Bearer {token}":
+        authorization = request.headers.get("authorization", "")
+        return bool(token) and hmac.compare_digest(authorization.encode(), f"Bearer {token}".encode())
+
+    def require_write(request: Request) -> None:
+        if not may_write(request):
             raise HTTPException(401, "writes need Authorization: Bearer <token>")
 
     def identity(request: Request, default_agent: str = "agent:api") -> tuple[str, str]:
@@ -197,7 +202,8 @@ def create_app(db=None, *, rate_limit: int | None = None, web_dir: str | Path | 
             require_write(request)
         store = store_for(tenant)
         agent, session = identity(request)
-        return T.call(store, name, args or {}, T.Context(agent=agent, session=session)).to_dict()
+        return T.call(store, name, args or {},
+                      T.Context(agent=agent, session=session, readonly=not may_write(request))).to_dict()
 
     @app.post("/v1/{tenant}/ask")
     def ask(tenant: str, body: AskBody, request: Request):
@@ -205,7 +211,8 @@ def create_app(db=None, *, rate_limit: int | None = None, web_dir: str | Path | 
         name = body.agent or "agent:api"
         if not AGENT_NAME.match(name) or (body.session and not SESSION.match(body.session)):
             raise HTTPException(422, "agent must look like agent:name and session like s-1")
-        agent = Agent(store, name=name, role=name.split(":", 1)[1], session=body.session, config=AgentConfig.from_env())
+        agent = Agent(store, name=name, role=name.split(":", 1)[1], session=body.session, config=AgentConfig.from_env(),
+                      readonly=not may_write(request))
         return agent.ask(body.question).to_dict()
 
     @app.get("/v1/{tenant}/graph")

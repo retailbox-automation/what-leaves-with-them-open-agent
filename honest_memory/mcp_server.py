@@ -43,7 +43,8 @@ class Memory:
         graph_name(tenant)  # fail at startup on a bad tenant name
         self.tenant, self._db, self._lock, self.readonly = tenant, db, threading.Lock(), readonly
         self.ctx = T.Context(agent=agent or os.environ.get("HM_AGENT", "agent:mcp"),
-                             session=session or os.environ.get("HM_SESSION") or f"mcp-{uuid.uuid4().hex[:8]}")
+                             session=session or os.environ.get("HM_SESSION") or f"mcp-{uuid.uuid4().hex[:8]}",
+                             readonly=readonly)
 
     def run(self, name: str, args: dict) -> dict:
         with self._lock:

@@ -184,9 +184,9 @@ def main() -> int:
         # the panel's tenant (the synthetic company through the write gate); the /run tenant is built on first run
         subprocess.run([sys.executable, str(ROOT / "deploy" / "bootstrap.py"), "--corpus", str(corpus),
                         "--tenant", tenant], cwd=ROOT, check=True)
-    if not os.environ.get("HM_WRITE_TOKEN") and os.environ.get("HM_PUBLIC_WRITES", "0") != "1":
+    if not os.environ.get("HM_WRITE_TOKEN"):
         os.environ["HM_WRITE_TOKEN"] = secrets.token_urlsafe(32)  # the API's write routes stay locked
-        print("serve: API writes are locked (HM_PUBLIC_WRITES is not 1); POST /run is not affected", flush=True)
+        print("serve: API writes are locked (HM_WRITE_TOKEN is not set); POST /run is not affected", flush=True)
     LOG_DIR.mkdir(parents=True, exist_ok=True)
     port = int(os.environ.get("PORT", "8000"))
     host = bind_host()

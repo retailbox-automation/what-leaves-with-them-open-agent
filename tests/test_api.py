@@ -149,8 +149,37 @@ def test_the_default_limit_is_generous_for_a_shared_nat(fx_store, monkeypatch):
     assert [tight.get(f"/v1/{fx_store.tenant}/tools").status_code for _ in range(3)] == [200, 200, 429]
 
 
-def test_write_tools_over_http_stamp_the_callers_identity(api):
+@pytest.mark.parametrize("path,body", [
+    ("tools/remember", {"text": "note", "about": ["auth"], "source_ids": ["DOC-01"]}),
+    ("episodes", {"id": "msg-1", "ts": "2026-10-15T10:00:00Z", "channel": "chat", "author": "Test", "text": "hi"}),
+])
+@pytest.mark.parametrize("configured,header,expected", [
+    (None, None, 401), (None, "Bearer None", 401),
+    ("", None, 401), ("", "Bearer ", 401),
+    ("demo", None, 401), ("demo", "", 401), ("demo", "Bearer wrong", 401),
+    ("demo", "Bearer demo", 404),
+])
+def test_write_auth_before_tenant_lookup(monkeypatch, path, body, configured, header, expected):
+    class EmptyDB:
+        def list_graphs(self):
+            return []
+
+    if configured is None:
+        monkeypatch.delenv("HM_WRITE_TOKEN", raising=False)
+    else:
+        monkeypatch.setenv("HM_WRITE_TOKEN", configured)
+    headers = {} if header is None else {"Authorization": header}
+    client = TestClient(create_app(EmptyDB(), web_dir="/nonexistent"))
+    response = client.post(f"/v1/missing/{path}", json=body, headers=headers)
+    assert response.status_code == expected
+    if expected == 404:  # Only a valid credential reaches the tenant lookup.
+        assert "has no graph" in response.json()["error"]
+
+
+def test_write_tools_over_http_stamp_the_callers_identity(api, monkeypatch):
     client, tenant = api
+    monkeypatch.setenv("HM_WRITE_TOKEN", "demo")
+    client.headers["Authorization"] = "Bearer demo"
     headers = {"x-hm-agent": "agent:support", "x-hm-session": "s9"}
     r = client.post(f"/v1/{tenant}/tools/remember", headers=headers, json={
         "text": "Customer asked who owns billing-api; per ADR-0009 it is Luca Ostrander.",
@@ -208,8 +237,10 @@ Decision: Ownership of billing-api transfers from Luca Ostrander (Platform) to P
 Consequences: Escalations for billing-api go to Pavel Hollis. The service catalog entry changes accordingly."""
 
 
-def test_an_ownership_change_posted_as_an_episode_changes_the_next_answer(ingested):
+def test_an_ownership_change_posted_as_an_episode_changes_the_next_answer(ingested, monkeypatch):
+    monkeypatch.setenv("HM_WRITE_TOKEN", "demo")
     client = client_for(ingested)
+    client.headers["Authorization"] = "Bearer demo"
     tenant = ingested.tenant
     before = client.post(f"/v1/{tenant}/tools/current_owner", json={"system": "billing-api"}).json()
     assert before["rows"][0]["owner"] == "Luca Ostrander"
@@ -229,8 +260,10 @@ def test_an_ownership_change_posted_as_an_episode_changes_the_next_answer(ingest
     assert len(refused) == 2 and refused[0]["cites"] == ["ADR-0014"]
 
 
-def test_episode_endpoint_validates_the_record(ingested):
+def test_episode_endpoint_validates_the_record(ingested, monkeypatch):
+    monkeypatch.setenv("HM_WRITE_TOKEN", "demo")
     client = client_for(ingested)
+    client.headers["Authorization"] = "Bearer demo"
     url = f"/v1/{ingested.tenant}/episodes"
     ok = {"id": "msg-9001", "ts": "2026-10-15T10:00:00Z", "channel": "chat", "author": "Luca Ostrander", "text": "hello"}
     assert client.post(url, json={**ok, "channel": "email"}).status_code == 422
