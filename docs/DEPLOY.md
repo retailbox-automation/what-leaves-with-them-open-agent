@@ -18,7 +18,7 @@ Nothing secret is stored in the repo or as a literal in the service environment.
 | falkordb | `BROWSER` = `0`, `FALKORDB_ARGS` | bundled browser UI off; two query threads, other arguments as in the image |
 | api | `FALKORDB_HOST`, `FALKORDB_PORT`, `FALKORDB_PASSWORD` | from the `falkordb` service |
 | api | `HM_RATE_LIMIT_PER_MIN` = `600`, `HM_TRUST_PROXY` = `1` | per client IP behind the platform proxy; a panel of about 12 people behind one NAT stays well under it |
-| api | `HM_WRITE_TOKEN` (unset) | writes are locked: the API refuses every write with 401 when no token is set, and `deploy/start.sh` also sets a random one that nobody holds |
+| api | `HM_WRITE_TOKEN` (unset) | writes are locked: the API refuses every write with 401 when no token is set, and a question to `/ask` cannot make the model write, and `deploy/start.sh` also sets a random one that nobody holds |
 | api | `HM_REINGEST`, `HM_DEMO_TENANT` (optional) | `1` forces a fresh ingest on the next start; tenant name, default `quillfield` |
 
 No LLM is configured on the demo (`HM_LLM_MODEL` unset), so `/v1/{tenant}/ask` uses the rule router.

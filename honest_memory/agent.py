@@ -174,12 +174,13 @@ class Agent:
     """One named agent with a role and a session. `ask` uses the model when one is configured, else the router."""
 
     def __init__(self, store: Store, name: str = "agent:support", role: str = "support", session: str | None = None,
-                 config: AgentConfig | None = None, client=None, ctx_at: str | None = None):
+                 config: AgentConfig | None = None, client=None, ctx_at: str | None = None,
+                 readonly: bool = False):
         self.store, self.name, self.role = store, name, role
         self.session = session or f"s-{uuid.uuid4().hex[:8]}"
         self.config = config or AgentConfig.from_env()
         self._client = client
-        self.ctx = T.Context(agent=name, session=self.session, at=ctx_at)
+        self.ctx = T.Context(agent=name, session=self.session, at=ctx_at, readonly=readonly)
         self._names: set[str] | None = None
 
     # -- helpers --------------------------------------------------------------------------
@@ -251,7 +252,7 @@ class Agent:
         messages = [{"role": "system", "content": SYSTEM_PROMPT.format(name=self.name, role=self.role, max_calls=cfg.max_calls)},
                     *self._memory_messages(run, question),
                     {"role": "user", "content": question}]
-        tools = T.openai_tools()
+        tools = [t for t in T.openai_tools() if not (self.ctx.readonly and T.TOOLS[t["function"]["name"]].writes)]
         text, spent = "", 0
         while True:
             force_text = spent >= cfg.max_calls

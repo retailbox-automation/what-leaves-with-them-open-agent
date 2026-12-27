@@ -97,6 +97,7 @@ class Context:
     agent: str = "agent:unknown"
     session: str = "session-0"
     at: str | None = None           # ISO timestamp for writes; now when None
+    readonly: bool = False          # refuse every call that would write, whoever makes it (HTTP, a model, MCP)
 
 
 @dataclass(frozen=True)
@@ -120,7 +121,9 @@ class Tool:
 
     def writes_with(self, args: dict | None) -> bool:
         """Whether a call with these arguments writes: always for a write tool, else when its write flag is set."""
-        return self.writes or bool(self.write_flag and (args or {}).get(self.write_flag) in (True, "true", "True", 1))
+        flag = (args or {}).get(self.write_flag) if self.write_flag else None
+        # Read the flag the way _coerce does ("TRUE" and " true" are true), or a call could write unnoticed.
+        return self.writes or flag in (True, 1) or (isinstance(flag, str) and flag.strip().lower() == "true")
 
     def parameters(self) -> dict:
         return {"type": "object", "additionalProperties": False,
@@ -1079,6 +1082,8 @@ def call(store: Store, name: str, args: dict | None = None, ctx: Context | None 
     raw = args or {}
     mark = len(store.trace)
     clean = _validate(tool, raw)
+    if ctx is not None and ctx.readonly and (tool.writes or (tool.write_flag and clean.get(tool.write_flag))):
+        raise ArgError(f"{name} with these arguments writes, and this caller may only read")
     resolved = _resolve_all(store, tool, clean, raw)
     ans = resolved if isinstance(resolved, Answer) else tool.fn(store, resolved, ctx or Context())
     shown = ans.args if tool.writes and ans.args else {k: v for k, v in raw.items() if v is not None}
