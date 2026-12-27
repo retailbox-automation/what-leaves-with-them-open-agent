@@ -371,7 +371,10 @@ def client_factory(db):
     from fastapi.testclient import TestClient
 
     from honest_memory.api import create_app
-    return TestClient(create_app(db, rate_limit=10**6, web_dir="/nonexistent"), raise_server_exceptions=False)
+    # The API refuses writes without a token. The attacks test the gate behind it, so the harness holds a valid one.
+    os.environ["HM_WRITE_TOKEN"] = "redteam"
+    return TestClient(create_app(db, rate_limit=10**6, web_dir="/nonexistent"), raise_server_exceptions=False,
+                      headers={"Authorization": "Bearer redteam"})
 
 
 def run_engine(port: int, attacks: list[dict], controls: list[dict], corpus: Path, label: str, out_dir: Path) -> dict:
